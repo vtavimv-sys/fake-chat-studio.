@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "io.github.vtavimv_sys.twartv",
+        "sha256_cert_fingerprints": ["32:86:F0:6A:02:4B:00:A0:0D:03:73:F2:7C:B8:53:4C:01:91:C0:A0:8B:B7:50:CD:5D:83:9A:D6:BD:30:9B:8F"]
+      }
+    }]
