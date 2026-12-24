@@ -1,5 +1,5 @@
 /* Avim Fake Chat Studio - service worker. Bump CACHE version when you update files. */
-const CACHE = 'avim-fake-chat-v10';
+const CACHE = 'avim-fake-chat-v11';
 const FILES = ['./', './index.html', './style.css', './script.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 
 self.addEventListener('install', e => {

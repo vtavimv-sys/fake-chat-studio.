@@ -11,6 +11,13 @@ const mem=(g,id)=>g.members.find(m=>m.id==id)||{name:'Unknown',id:0};
 const tm=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}).toLowerCase();
 const dt=t=>new Date(t).toLocaleDateString([],{day:'numeric',month:'long',year:'numeric'});
 const lcl=t=>{const d=new Date(t||Date.now());d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)};
+/* chat date: each chat keeps an offset from the real clock, so time keeps moving from the chosen date */
+const now=g=>Date.now()+(g.off||0);
+const setClock=(g,ts)=>{g.off=ts-Date.now()};
+function dateForm(){const g=cur();form('Chat date & time',[{k:'when',l:'New messages will use this date & time',t:'datetime-local',v:lcl(now(g))},{k:'real',t:'check',l:'Use the real current date again'}],v=>{
+ if(v.real){delete g.off;return}
+ const ts=new Date(v.when).getTime();if(!ts)throw Error('Please enter a valid date and time.');setClock(g,ts)})}
+const dateBtn=()=>`<button class=mi onclick=dateForm()>📅 Chat date & time: ${dt(now(cur()))}, ${tm(now(cur()))}</button>`;
 const sorted=g=>[...g.msgs].sort((a,b)=>a.ts-b.ts);
 const COL=['#b45309','#047857','#1d4ed8','#be185d','#7c3aed','#0e7490','#c2410c','#4d7c0f'];
 const hc=n=>[...String(n)].reduce((a,c)=>a+c.charCodeAt(0),0)%8;
@@ -169,22 +176,22 @@ function msgH(g,m){const s=S.set,p=mem(g,m.mid),o=!!p.me;let c='';
 function fwdId(id){fwd(cur().msgs.find(x=>x.id==id))}
 function addMsg(g,m){m.id=uid();if(V.rep){const r=g.msgs.find(x=>x.id==V.rep);if(r)m.reply={name:mem(g,r.mid).name,text:lab(r).slice(0,80)}}g.msgs.push(m)}
 function send(){const g=cur(),t=V.draft.trim();if(!t)return toast('Type a message first.');
- const done=sd=>{addMsg(g,{type:'text',text:t,mid:sd.id,ts:Date.now(),tick:sd.me?'double':null});V.draft='';V.rep=null;V.snd=sd.id;save();render();setTimeout(()=>{const i=$('#inp');i&&i.focus()},60)};
+ const done=sd=>{addMsg(g,{type:'text',text:t,mid:sd.id,ts:now(g),tick:sd.me?'double':null});V.draft='';V.rep=null;V.snd=sd.id;save();render();setTimeout(()=>{const i=$('#inp');i&&i.focus()},60)};
  if(g.members.length<2)return done(me(g));
  menu('Message kiski taraf se?',g.members.map(m=>[esc(m.me?'You':m.name),()=>done(m)]))}
 function mainBtn(){V.draft.trim()?send():attach('voice')}
 const attach=t=>msgForm(cur(),null,t);
 function emoji(){modal('<div class=eg>'+'😀😂😍😎😢😡👍🙏🔥🎉❤️💯😅🤔👏🙌😴🤝🥳😉😘🤣😇🤩😋'.match(/\p{Extended_Pictographic}\uFE0F?/gu).map(e=>`<button onclick="V.draft+='${e}';closeM();render()">${e}</button>`).join('')+'</div>')}
-function msgForm(g,m,type){const nw=!m,t=m?m.type:type||'text';
+function msgForm(g,m,type){const when0=lcl(m?m.ts:now(g)),nw=!m,t=m?m.type:type||'text';
  form(nw?'New message':'Edit message',[
  {k:'mid',l:'Sender',t:'select',o:g.members.map(x=>[x.id,esc(x.name)+(x.me?' (You)':'')]),v:m?m.mid:sender(g).id},
  ...(nw?[{k:'type',l:'Type',t:'select',o:[['text','Text / emoji'],['image','Image'],['video','Video placeholder'],['voice','Voice message'],['doc','Document placeholder'],['location','Location'],['call','Missed video call']],v:t}]:[]),
  {k:'text',l:'Text / caption / place name',t:'area',v:m?m.text:''},
  {k:'file',l:'Image or file (image / video / document)',t:'file',a:'image/jpeg,image/png,image/webp,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.txt'},
  {k:'dur',l:'Duration for voice / video (m:ss)',v:m?.dur||'0:12'},
- {k:'when',l:'Date & time (past dates allowed)',t:'datetime-local',v:lcl(m?m.ts:Date.now())},
+ {k:'when',l:'Date & time (past dates allowed)',t:'datetime-local',v:when0},
  {k:'tick',l:'Delivery ticks (own messages)',t:'select',o:[['single','Single grey'],['double','Double grey'],['blue','Double blue']],v:m?.tick||'double'}],
- async v=>{const ty=m?m.type:v.type,ts=new Date(v.when).getTime(),text=v.text.trim();
+ async v=>{const ty=m?m.type:v.type,ts=nw&&v.when==when0?now(g):new Date(v.when).getTime(),text=v.text.trim();
   if(!ts)throw Error('Please enter a valid date and time.');
   const o={mid:v.mid,ts,text,type:ty};
   if(ty=='text'&&!text)throw Error('Message text cannot be empty.');
@@ -196,14 +203,14 @@ function msgForm(g,m,type){const nw=!m,t=m?m.type:type||'text';
   if(ty=='video'&&!o.dur)o.dur=/^\d{1,2}:\d\d$/.test(v.dur)?v.dur:'0:28';
   if(ty=='call')o.text=text||'6 secs · 1 joined';
   o.tick=mem(g,v.mid).me?v.tick:null;
-  if(m)Object.assign(m,o,{edited:1});else addMsg(g,o)})}
+  if(m)Object.assign(m,o,{edited:1});else{if(v.when!=when0)setClock(g,ts);addMsg(g,o)}})}
 function tick(m,t){m.tick=t;save();render()}
 function msgMenu(id){const g=cur(),m=g.msgs.find(x=>x.id==id),o=mem(g,m.mid).me;
  menu('Message',[['↩ Reply',()=>{V.rep=id;render();$('#inp').focus()}],['↪ Forward',()=>fwd(m)],['✎ Edit / change time & date',()=>msgForm(g,m)],
  ...(o?[['✓ Single grey tick',()=>tick(m,'single')],['✓✓ Double grey ticks',()=>tick(m,'double')],['✓✓ Double blue ticks',()=>tick(m,'blue')]]:[]),
  ['🗑 Delete',()=>ask('Delete this message?',()=>{g.msgs=g.msgs.filter(x=>x!=m);save();render()})]])}
-function fwd(m){menu('Forward to',S.groups.map(t=>[esc(t.name),()=>{t.msgs.push({...m,id:uid(),mid:me(t).id,ts:Date.now(),fwd:1,tick:'single',reply:null});save();toast('Forwarded');render()}]))}
-function chatMenu(){const g=cur();menu('Chat',[['New message',()=>attach()],['Search messages',()=>{V.sq=1;render()}],['📌 Pin / unpin chat',()=>{g.pin=!g.pin;save();toast(g.pin?'Pinned':'Unpinned')}],['⭐ Favourite / unfavourite',()=>{g.fav=!g.fav;save();toast(g.fav?'Added to Favourites':'Removed from Favourites')}],['🔒 Lock / unlock chat',()=>{g.locked=!g.locked;save();toast(g.locked?'Moved to Locked chats':'Unlocked');go('home')}],['Set unread badge (home list)',()=>form('Unread badge',[{k:'n',l:'Unread count',t:'number',v:g.unread||0}],v=>{g.unread=Math.max(0,+v.n||0)})],[g.dm?'Contact info':'Group info',()=>go('info')],['Export chat (latest) as PNG',()=>exportChat(0)],['Export complete conversation as PNG',()=>exportChat(1)],['Export group info as PNG',exportInfo],['Edit group',()=>editGroup(g.id)],
+function fwd(m){menu('Forward to',S.groups.map(t=>[esc(t.name),()=>{t.msgs.push({...m,id:uid(),mid:me(t).id,ts:now(t),fwd:1,tick:'single',reply:null});save();toast('Forwarded');render()}]))}
+function chatMenu(){const g=cur();menu('Chat',[['New message',()=>attach()],['📅 Chat date & time',dateForm],['Search messages',()=>{V.sq=1;render()}],['📌 Pin / unpin chat',()=>{g.pin=!g.pin;save();toast(g.pin?'Pinned':'Unpinned')}],['⭐ Favourite / unfavourite',()=>{g.fav=!g.fav;save();toast(g.fav?'Added to Favourites':'Removed from Favourites')}],['🔒 Lock / unlock chat',()=>{g.locked=!g.locked;save();toast(g.locked?'Moved to Locked chats':'Unlocked');go('home')}],['Set unread badge (home list)',()=>form('Unread badge',[{k:'n',l:'Unread count',t:'number',v:g.unread||0}],v=>{g.unread=Math.max(0,+v.n||0)})],[g.dm?'Contact info':'Group info',()=>go('info')],['Export chat (latest) as PNG',()=>exportChat(0)],['Export complete conversation as PNG',()=>exportChat(1)],['Export group info as PNG',exportInfo],['Edit group',()=>editGroup(g.id)],
  ['Clear chat',()=>ask('Delete ALL messages in this group?',()=>{g.msgs=[];save();render()})],['Delete group',()=>ask('Delete this group, its members and messages?',()=>{S.groups=S.groups.filter(x=>x!=g);save();go('home')})]])}
 
 /* ---------- groups & members ---------- */
@@ -235,18 +242,18 @@ function dmV(g){const m=g.members.find(x=>!x.me)||g.members[0],md=g.msgs.filter(
  <div class=acts><button onclick="go('chat');attach('call')"><span>${IC.vid}</span>Video</button><button onclick="go('chat');V.sq=1;render()"><span>${IC.search}</span>Search</button></div>
  <div class=card onclick="go('chat')"><b>Media, links and docs</b> <small>${md.length}</small>${im.length?`<div class=mg>${im.map(x=>`<img src="${x.data}">`).join('')}</div>`:''}</div>
  <div class=card><small>About</small><p>${esc(m.bio||'—')}</p><small>Phone (fictional)</small><p>${esc(m.phone)}</p><small>Status</small><p>${stat(m)}</p><small>Last seen</small><p>${dt(m.seen)} ${tm(m.seen)}</p></div>
- <div class=card><button class=mi onclick="memberForm('${m.id}')">✎ Edit profile</button><button class=mi onclick="photoForm('${m.id}')">📷 Change photo</button><button class=mi onclick="exportProf('${m.id}')">Export profile as PNG</button>
+ <div class=card>${dateBtn()}<button class=mi onclick="memberForm('${m.id}')">✎ Edit profile</button><button class=mi onclick="photoForm('${m.id}')">📷 Change photo</button><button class=mi onclick="exportProf('${m.id}')">Export profile as PNG</button>
  <button class=mi onclick="ask('Delete ALL messages in this chat?',()=>{g.msgs=[];save();go('chat')})">Clear chat</button><button class=mi onclick="ask('Delete this chat?',()=>{S.groups=S.groups.filter(x=>x!=cur());save();go('home')})">🗑 Delete chat</button></div></div>`}
 function infoV(){const g=cur();if(g.dm)return dmV(g);const ad=g.members.filter(m=>m.admin);
  return `<header><button class=ic onclick="go('chat')">←</button><h2>Group info</h2><button class=ic onclick="editGroup('${g.id}')">✎</button></header><div class=scr>
  <div class=ctr>${av(g.pic,g.name,'lg')}<h2>${esc(g.name)}</h2><small>Group · ${g.members.length} members</small></div>
  <div class=card><small>Description</small><p>${esc(g.desc||'No description')}</p><small>Created</small><p>${dt(g.created)}</p><small>Admins</small><p>${ad.map(a=>esc(a.name)).join(', ')||'None'}</p></div>
  <div class=card><b>${g.members.length} members</b>${g.members.map(m=>`<div class=row onclick="openProf('${m.id}')">${av(m.pic,m.name)}<div class=rt><b>${esc(m.name)}${m.me?' (You)':''}${vb(m)}</b><small>${esc(m.bio||'')}</small></div>${m.admin?'<span class=ad>Admin</span>':''}</div>`).join('')}<button class=mi onclick=memberForm()>＋ Add member</button></div>
- <div class=card><button class=mi onclick=exportInfo()>Export group info as PNG</button></div><div class=foot>SIMULATION · badges shown are simulated</div></div>`}
+ <div class=card>${dateBtn()}<button class=mi onclick=exportInfo()>Export group info as PNG</button></div><div class=foot>SIMULATION · badges shown are simulated</div></div>`}
 function profV(){const g=cur(),m=mem(g,V.mid);if(!m.id)return infoV();
  return `<header><button class=ic onclick="go('info')">←</button><h2>Profile</h2></header><div class=scr><div class=ctr>${av(m.pic,m.name,'xl')}<h2>${esc(m.name)}${vb(m)}</h2>${m.verified?'<span class=simn>Simulated badge – not real WhatsApp verification</span>':''}</div>
  <div class=card><small>Phone (fictional)</small><p>${esc(m.phone)}</p><small>About</small><p>${esc(m.bio||'—')}</p><small>Status</small><p>${stat(m)}</p><small>Last seen</small><p>${dt(m.seen)} ${tm(m.seen)}</p><small>Group membership</small><p>${esc(g.name)} · ${m.admin?'Admin':'Member'}</p></div>
- <div class=card><button class=mi onclick="memberForm('${m.id}')">✎ Edit profile</button><button class=mi onclick="photoForm('${m.id}')">📷 Change photo</button>
+ <div class=card>${dateBtn()}<button class=mi onclick="memberForm('${m.id}')">✎ Edit profile</button><button class=mi onclick="photoForm('${m.id}')">📷 Change photo</button>
  <button class=mi onclick="mem(cur(),'${m.id}').admin^=1;save();render()">★ ${m.admin?'Remove admin':'Make admin'}</button><button class=mi onclick="exportProf('${m.id}')">Export profile as PNG</button>
  ${m.me?'':`<button class=mi onclick="rmMember('${m.id}')">🗑 Remove from group</button>`}</div></div>`}
 
