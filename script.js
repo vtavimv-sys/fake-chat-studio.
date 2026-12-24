@@ -1,9 +1,9 @@
 /* Avim Fake Chat Studio v1.0 - fictional chat simulator. Not affiliated with WhatsApp. */
 const $=s=>document.querySelector(s),K='avimFakeChat1',uid=()=>Math.random().toString(36).slice(2,9);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const DEF={acc:'#25d366',ff:'system-ui,-apple-system,Roboto,sans-serif',theme:'light',font:15,bubble:'round',pics:1,names:1,time:1,sim:1,wall:'#f3eee8'};
+const DEF={acc:'#25d366',ff:'system-ui,-apple-system,Roboto,sans-serif',theme:'light',font:15,bubble:'round',pics:1,names:1,time:1,sim:1,title:'What Chat',wall:'#f3eee8'};
 let S=load(),V={n:'home',tab:'chats',q:'',sq:0,rep:null,draft:'',snd:null};
-function load(){try{const d=JSON.parse(localStorage.getItem(K));if(d&&Array.isArray(d.groups))return{groups:d.groups,set:{...DEF,...d.set}}}catch(e){}return{groups:[],set:{...DEF}}}
+function load(){try{const d=JSON.parse(localStorage.getItem(K));if(d&&Array.isArray(d.groups))return{groups:d.groups,stories:d.stories||[],set:{...DEF,...d.set}}}catch(e){}return{groups:[],stories:[],set:{...DEF}}}
 function save(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){toast('Storage is full. Remove large images or export your data.')}}
 function toast(t){const e=$('#toast');e.textContent=t;e.className='show';clearTimeout(toast.t);toast.t=setTimeout(()=>e.className='',2800)}
 const G=id=>S.groups.find(g=>g.id==id),cur=()=>G(V.gid),me=g=>g.members.find(m=>m.me)||g.members[0];
@@ -15,7 +15,7 @@ const sorted=g=>[...g.msgs].sort((a,b)=>a.ts-b.ts);
 const COL=['#b45309','#047857','#1d4ed8','#be185d','#7c3aed','#0e7490','#c2410c','#4d7c0f'];
 const hc=n=>[...String(n)].reduce((a,c)=>a+c.charCodeAt(0),0)%8;
 const PAS=['#a8e6cf','#ffd3b6','#cfe3ff','#f9d0e6','#e3d4ff','#fff3b0','#c7f0f5','#ffd6d6'],ini=n=>String(n||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
-const av=(p,n,c='')=>p?`<img class="av ${c}" src="${p}" alt="">`:`<span class="av ${c}" style="background:${PAS[hc(n)]};color:#1f3d36">${esc(ini(n))}</span>`;
+const av=(p,n,c='',nc)=>p?`<img class="av ${c}" src="${p}" alt="${esc(n)}"${c.includes('sm')||nc?'':' onclick="event.stopPropagation();showPic(this)"'}>`:`<span class="av ${c}" style="background:${PAS[hc(n)]};color:#1f3d36">${esc(ini(n))}</span>`;
 const vb=m=>m.verified?'<span class="vb" title="Simulated badge (not real WhatsApp verification)">✓</span>':'';
 const stat=m=>({online:'online',offline:'offline',lastseen:'last seen '+(m.seen?dt(m.seen)+' '+tm(m.seen):'recently'),typing:'typing…',recording:'recording audio…'}[m.status]||'offline');
 const TICK={single:'<i class=tk>✓</i>',double:'<i class=tk>✓✓</i>',blue:'<i class="tk b">✓✓</i>'};
@@ -69,8 +69,8 @@ function openProf(id){go('prof',{mid:id})}
 function sset(k,v){S.set[k]=v;save();render()}
 function render(){const had=document.activeElement&&document.activeElement.id=='sq';
  document.body.dataset.theme=S.set.theme;document.body.dataset.b=S.set.bubble;document.documentElement.style.setProperty('--fs',S.set.font+'px');document.documentElement.style.setProperty('--ac',S.set.acc);document.body.style.fontFamily=S.set.ff;
- const n=V.n;if(n!='home'&&!cur())V.n='home';
- $('#app').innerHTML={chat:chatV,info:infoV,prof:profV}[V.n]?{chat:chatV,info:infoV,prof:profV}[V.n]():homeV();
+ const n=V.n;if(n!='home'&&n!='story'&&!cur())V.n='home';
+ clearTimeout(V.tm);const fn=({chat:chatV,info:infoV,prof:profV,story:storyV})[V.n];$('#app').innerHTML=fn?fn():homeV();if(V.n=='story')V.tm=setTimeout(()=>stepStory(1),5000);
  if(V.n=='chat'){const b=$('#msgs');if(b&&!V.q)b.scrollTop=b.scrollHeight;$('#inp').value=V.draft;tgl()}
  const s=$('#sq');if(s&&(had||(V.n=='chat'&&V.sq))){s.focus();s.setSelectionRange(99,99)}}
 function tgl(){const b=$('#sb');if(b)b.innerHTML=V.draft.trim()?IC.send:IC.mic}
@@ -78,23 +78,63 @@ function tgl(){const b=$('#sb');if(b)b.innerHTML=V.draft.trim()?IC.send:IC.mic}
 function homeV(){const t=V.tab,q=V.q.toLowerCase(),f=V.f||'all';let b='';
  const dot=S.groups.some(g=>g.members.some(m=>!m.me&&m.status=='online')),nl=S.groups.filter(g=>g.locked).length,tu=S.groups.reduce((a,g)=>a+(g.unread||0),0);
  if(t=='chats'){
-  const gs=S.groups.filter(g=>g.name.toLowerCase().includes(q)&&!!g.locked==!!V.lk&&(f!='unread'||g.unread>0)&&(f!='fav'||g.fav)).sort((a,b)=>(b.pin?1:0)-(a.pin?1:0)||lt(b)-lt(a));
+  const gs=S.groups.filter(g=>g.name.toLowerCase().includes(q)&&!!g.locked==!!V.lk&&(f!='unread'||g.unread>0)&&(f!='fav'||g.fav)&&(f!='groups'||!g.dm)).sort((a,b)=>(b.pin?1:0)-(a.pin?1:0)||lt(b)-lt(a));
   const row=g=>{const l=sorted(g).pop(),o=l&&mem(g,l.mid).me,who=l&&!o&&g.members.length>2?esc(mem(g,l.mid).name)+': ':'';
    return `<div class=row onclick="openChat('${g.id}')">${av(g.pic,g.name)}<div class=rt><b>${esc(g.name)}</b><small>${o&&l.tick?TICK[l.tick]+' ':''}${l?who+prevH(l):'No messages yet'}</small></div><div class=rm><small class="${g.unread?'gr':''}">${l?tm(l.ts):''}</small><span>${g.pin?`<span class=pn>${IC.pin}</span>`:''}${g.unread?`<i class=bd>${g.unread}</i>`:''}</span></div></div>`};
   b=`<div class=sb2><span class=si>${IC.search}</span><input id=sq placeholder="Search..." value="${esc(V.q)}" oninput="V.q=this.value;render()"></div>
-  <div class=chips>${[['all','All'],['unread','Unread'+(tu?' '+tu:'')],['fav','Favourites'],['groups','Groups '+S.groups.length]].map(c=>`<button class="${f==c[0]?'on':''}" onclick="V.f='${c[0]}';render()">${c[1]}</button>`).join('')}</div>
+  <div class=chips>${[['all','All'],['unread','Unread'+(tu?' '+tu:'')],['fav','Favourites'],['groups','Groups '+S.groups.filter(g=>!g.dm).length]].map(c=>`<button class="${f==c[0]?'on':''}" onclick="V.f='${c[0]}';render()">${c[1]}</button>`).join('')}</div>
   <div class=lk onclick="V.lk=!V.lk;render()">${IC.lock}<b>${V.lk?'Back to chats':'Locked chats'}</b><small>${nl||''}</small></div>
   ${gs.length?gs.map(row).join(''):'<p class=empty>No chats here.<br>Tap + to create a fictional group.</p>'}`}
  else if(t=='calls'){const cs=S.groups.flatMap(g=>g.msgs.filter(m=>m.type=='call').map(m=>({g,m}))).sort((a,b)=>b.m.ts-a.m.ts);
   b=cs.length?cs.map(c=>{const p=mem(c.g,c.m.mid);return `<div class=row onclick="openChat('${c.g.id}')">${av(p.pic,p.name)}<div class=rt><b>${esc(p.name)}</b><small style="color:#d32f2f">↙ Missed video call · ${esc(c.m.text||'')}</small></div><small>${dayL(c.m.ts)}, ${tm(c.m.ts)}</small></div>`}).join(''):'<p class=empty>No calls yet.<br>Open a chat and tap the video icon to add a missed video call.</p>'}
- else if(t=='updates'){const ms=S.groups.flatMap(g=>g.members.filter(m=>!m.me).map(m=>({g,m})));
-  b=ms.length?'<div class=pad><b>Status of members (simulated)</b></div>'+ms.map(x=>`<div class=row onclick="openChat('${x.g.id}')">${av(x.m.pic,x.m.name)}<div class=rt><b>${esc(x.m.name)}${vb(x.m)}</b><small>${stat(x.m)} · ${esc(x.g.name)}</small></div></div>`).join(''):'<p class=empty>No members yet.</p>'}
+ else if(t=='updates'){const st=[...(S.stories||[])].sort((a,b)=>b.ts-a.ts),by=st.reduce((m,x)=>((m[x.who]=m[x.who]||[]).push(x),m),{}),mine=by['You']||[];
+  window.SW=Object.keys(by);const ix=n=>SW.indexOf(n);
+  b=`<div class=pad><b style="font-size:20px">Status</b></div>
+  <div class=row onclick="${mine.length?`openStory(${ix('You')})`:`statusForm('You')`}"><div class=sr><span class="${mine.length?'ring':''}">${av(picOf('You'),'You','',1)}</span><i class=sp onclick="event.stopPropagation();statusForm('You')">＋</i></div><div class=rt><b>My status</b><small>${mine.length?mine.length+' update(s) · '+tm(mine[0].ts):'Tap to add status update'}</small></div></div>
+  <div class=pad><small>Recent updates</small></div>`+(SW.filter(n=>n!='You').map(n=>`<div class=row onclick="openStory(${ix(n)})"><span class=ring>${av(picOf(n),n,'',1)}</span><div class=rt><b>${esc(n)}</b><small>${dayL(by[n][0].ts)}, ${tm(by[n][0].ts)}</small></div></div>`).join('')||'<p class=empty>No updates yet.<br>Tap My status to add a photo, video or text status for you or any member.</p>')+`<button class=fab2 onclick="statusForm()">${IC.cam}</button>`}
  else b=setV();
  const nv=[['chats','Chats',IC.chats],['calls','Calls',IC.calls],['updates','Updates',IC.upd],['settings','Settings',IC.set]];
- return `<header><h1>What Chat</h1><button class=ic onclick="editGroup()" aria-label="New group">${IC.cam}</button><button class=ic onclick=homeMenu()>${IC.dots}</button></header>
- <div class=scr>${b}<div class=foot>Developed for Avim Studio · Version 1.0<br>Fictional simulator – not affiliated with WhatsApp</div></div>${t=='chats'?`<button class=fab2 onclick="editGroup()">${IC.newchat}</button>`:''}
+ return `<header><h1 onclick="editTitle()" style="cursor:pointer">${esc(S.set.title||'What Chat')}</h1><button class=ic onclick="newMenu()" aria-label="New chat">${IC.cam}</button><button class=ic onclick=homeMenu()>${IC.dots}</button></header>
+ <div class=scr>${b}<div class=foot>Developed for Avim Studio · Version 1.0<br>Fictional simulator – not affiliated with WhatsApp</div></div>${t=='chats'?`<button class=fab2 onclick="newMenu()">${IC.newchat}</button>`:''}
  <nav class=nav>${nv.map(n=>`<button class="${t==n[0]?'on':''}" onclick="V.tab='${n[0]}';render()"><span>${n[2]}${n[0]=='chats'&&tu?`<i class=bd>${tu}</i>`:''}${n[0]=='updates'&&dot?'<i class=dot></i>':''}</span>${n[1]}</button>`).join('')}</nav>`}
-function homeMenu(){menu('Menu',[['New group',()=>editGroup()],['Export project data',expData],['Import project data',()=>$('#imp').click()],['Clear project data',clrData]])}
+function editTitle(){form('App title',[{k:'t',l:'Title (tap to rename)',v:S.set.title||'What Chat'}],v=>{const t=v.t.trim();
+ if(!t)throw Error('Title cannot be empty.');
+ if(/whats\s*app/i.test(t))throw Error('WhatsApp ka naam use nahi kar sakte. Apna koi aur naam likho.');
+ S.set.title=t.slice(0,24)})}
+function newMenu(){menu('Create',[['👤 New chat (one person)',newDm],['👥 New group',()=>editGroup()]])}
+function newDm(){form('New chat',[{k:'name',l:'Contact name *'},{k:'phone',l:'Phone (fictional)'},{k:'bio',l:'About'},{k:'pic',l:'Profile picture (JPG, PNG, WEBP)',t:'file'},{k:'status',l:'Status',t:'select',o:STAT,v:'online'},{k:'seen',l:'Last seen time',t:'datetime-local',v:lcl()}],async v=>{
+ const n=v.name.trim();if(!n)throw Error('Please enter a contact name.');
+ const pic=v.pic?await img(v.pic,512,true):'',c={name:n,bio:v.bio.trim(),pic,status:v.status,seen:new Date(v.seen).getTime()||Date.now()};
+ if(v.phone.trim())c.phone=v.phone.trim();
+ S.groups.push({id:uid(),name:n,desc:'',pic,created:Date.now(),dm:1,msgs:[],members:[mk({name:'You',me:1,admin:1,status:'online'}),mk(c)]})})}
+const picOf=n=>{for(const g of S.groups){const m=g.members.find(x=>x.name===n&&!x.me);if(m&&m.pic)return m.pic}return ''};
+const people=()=>{const n=new Set(['You']);S.groups.forEach(g=>g.members.forEach(m=>{if(!m.me)n.add(m.name)}));return[...n]};
+const stl=()=>(S.stories||[]).filter(x=>x.who===V.sw).sort((a,b)=>a.ts-b.ts);
+function vthumb(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),v=document.createElement('video');v.muted=true;v.preload='metadata';v.src=u;
+ v.onloadedmetadata=()=>{v.currentTime=Math.min(.5,(v.duration||1)/2)};
+ v.onseeked=()=>{const k=Math.min(1,700/Math.max(v.videoWidth,v.videoHeight)),c=document.createElement('canvas');c.width=Math.round(v.videoWidth*k);c.height=Math.round(v.videoHeight*k);c.getContext('2d').drawImage(v,0,0,c.width,c.height);const d=Math.round(v.duration||0);URL.revokeObjectURL(u);res({thumb:c.toDataURL('image/jpeg',.8),dur:Math.floor(d/60)+':'+String(d%60).padStart(2,'0')})};
+ v.onerror=()=>{URL.revokeObjectURL(u);rej(Error('Could not read this video. Try another file or pick a photo.'))}})}
+function attachMenu(){menu('Attach',[['🖼 Photo (gallery)',()=>attach('image')],['🎥 Video',()=>attach('video')],['📄 Document',()=>attach('doc')],['🎤 Voice message',()=>attach('voice')],['📍 Location',()=>attach('location')],['📹 Missed video call',()=>attach('call')],['✏ Text message',()=>attach('text')]])}
+function statusForm(who){form('Add status',[{k:'who',l:'Posted by',t:'select',o:people().map(n=>[esc(n),esc(n)]),v:esc(who||'You')},
+ {k:'type',l:'Type',t:'select',o:[['image','Photo'],['video','Video'],['text','Text']],v:'image'},
+ {k:'file',l:'Photo / video from gallery',t:'file',a:'image/jpeg,image/png,image/webp,video/*'},{k:'text',l:'Caption / text',t:'area'},
+ {k:'dur',l:'Video length (m:ss, if no video file)',v:'0:15'},{k:'when',l:'Date & time',t:'datetime-local',v:lcl()}],async v=>{
+ const ts=new Date(v.when).getTime();if(!ts)throw Error('Please enter a valid date and time.');
+ const o={id:uid(),who:v.who,type:v.type,text:v.text.trim(),ts,dur:/^\d{1,2}:\d\d$/.test(v.dur)?v.dur:'0:15'};
+ if(v.type=='text'){if(!o.text)throw Error('Write some text for the status.')}
+ else{if(!v.file)throw Error('Please choose a photo or video.');
+  if(v.file.type.startsWith('video/')){const r=await vthumb(v.file);o.data=r.thumb;o.dur=r.dur;o.type='video'}else o.data=await img(v.file,900,false)}
+ (S.stories=S.stories||[]).push(o)})}
+function openStory(i){go('story',{sw:SW[i],si:0})}
+function stepStory(d){const L=stl();let i=(V.si||0)+d;if(i<0)i=0;if(i>=L.length)return go('home');V.si=i;render()}
+function delStory(id){ask('Delete this status?',()=>{S.stories=(S.stories||[]).filter(x=>x.id!=id);save();const n=stl().length;if(!n)return go('home');V.si=Math.min(V.si||0,n-1);render()})}
+function storyV(){const L=stl(),i=Math.min(V.si||0,L.length-1),s=L[i];if(!s){setTimeout(()=>go('home'),0);return ''}
+ const body=s.type=='text'?`<div class=stx style="background:${COL[hc(s.who)]}">${esc(s.text)}</div>`:`<div class=sim${s.data?` style="background-image:url(${s.data})"`:''}>${s.type=='video'?'<i class=spl>▶</i>':''}</div>`;
+ return `<div class=story><div class=sbars>${L.map((x,k)=>`<span class="${k<i?'dn':k==i?'cu':''}"></span>`).join('')}</div>
+ <div class=sh><button class=ic onclick="go('home')">${IC.back}</button>${av(picOf(s.who),s.who,'sm')}<div class=rt><b>${esc(s.who)}</b><small>${dayL(s.ts)}, ${tm(s.ts)}${s.type=='video'?' · '+esc(s.dur||''):''}</small></div><button class=ic onclick="delStory('${s.id}')">🗑</button></div>
+ <div class=sbody><div class=tl onclick="stepStory(-1)"></div><div class=tr onclick="stepStory(1)"></div>${body}</div>${s.type!='text'&&s.text?`<div class=scap>${esc(s.text)}</div>`:''}</div>`}
+function showPic(el){const o=document.createElement('div');o.className='picv';o.innerHTML=`<button class=ic aria-label="Close">✕</button><img src="${el.src}" alt=""><b>${esc(el.alt)}</b>`;o.onclick=()=>o.remove();document.body.appendChild(o)}
+function homeMenu(){menu('Menu',[['New chat',newDm],['New group',()=>editGroup()],['Export project data',expData],['Import project data',()=>$('#imp').click()],['Clear project data',clrData]])}
 function setV(){const s=S.set,sel=(k,o)=>`<select onchange="sset('${k}',this.value)">${o.map(x=>`<option value="${x[0]}" ${x[0]==s[k]?'selected':''}>${x[1]}</option>`).join('')}</select>`,
  tg=(k,l)=>`<label class=chk><input type=checkbox ${s[k]?'checked':''} onchange="sset('${k}',this.checked?1:0)"> ${l}</label>`;
  return `<div class=pad><label>Theme${sel('theme',[['light','Light'],['dark','Dark mode']])}</label><label>Chat wallpaper${sel('wall',[['#f3eee8','Soft beige'],['#efeae2','Classic beige'],['#ffffff','White'],['#dcf8c6','Soft green'],['#cfe9f1','Soft blue'],['#0b141a','Dark']])}</label>
@@ -107,29 +147,31 @@ function sender(g){return g.members.find(m=>m.id==V.snd)||me(g)}
 function chatV(){const g=cur(),s=S.set,q=V.q.toLowerCase(),ms=sorted(g).filter(m=>!q||lab(m).toLowerCase().includes(q));let d='',h='';
  for(const m of ms){const day=dayL(m.ts);if(day!=d){d=day;h+=`<div class=day>${day}</div>`}h+=msgH(g,m)}
  const act=g.members.find(x=>!x.me&&(x.status=='typing'||x.status=='recording')),
- sub=act?`${esc(act.name)} is ${stat(act)}`:g.members.slice(0,5).map(m=>esc(m.me?'You':m.name)).join(', '),
+ sub=g.dm?stat(g.members.find(x=>!x.me)||g.members[0]):act?`${esc(act.name)} is ${stat(act)}`:g.members.slice(0,5).map(m=>esc(m.me?'You':m.name)).join(', '),
  r=V.rep&&g.msgs.find(m=>m.id==V.rep);
  return `<header><button class=ic onclick="go('home')">${IC.back}</button><div class=hd onclick="go('info')">${av(g.pic,g.name,'sm')}<div><b>${esc(g.name)}</b><small>${sub}</small></div></div><button class=ic onclick="attach('call')" aria-label="Add missed video call">${IC.vid}<small class=cv>▾</small></button><button class=ic onclick=chatMenu()>${IC.dots}</button></header>
  ${V.sq?`<div class=sb2><span class=si>${IC.search}</span><input id=sq placeholder="Search messages" value="${esc(V.q)}" oninput="V.q=this.value;render()"></div>`:''}
  <div id=msgs class=doodle style="background-color:${s.wall}">${s.sim?'<div class=simtag>SIMULATION · FICTIONAL CHAT</div>':''}${h||'<p class=empty>No messages. Pick a sender below and type.</p>'}</div>
  <div class=cmp style="background:${s.wall}">${r?`<div class=rb><span><b>${esc(mem(g,r.mid).name)}</b> ${esc(lab(r).slice(0,60))}</span><button class=ic onclick="V.rep=null;render()">×</button></div>`:''}
- <div class=cr><div class=ib><select id=snd onchange="V.snd=this.value">${g.members.map(m=>`<option value="${m.id}" ${m.id==sender(g).id?'selected':''}>${esc(m.me?'You':m.name)}</option>`).join('')}</select><button class=ic onclick=emoji()>${IC.smile}</button><input id=inp placeholder="Message" autocomplete=off oninput="V.draft=this.value;tgl()" onkeydown="if(event.key=='Enter')send()"><button class=ic onclick="attach()">${IC.clip}</button><button class=ic onclick="attach('image')">${IC.cam}</button></div>
+ <div class=cr><div class=ib><button class=ic onclick=emoji()>${IC.smile}</button><input id=inp placeholder="Message" autocomplete=off oninput="V.draft=this.value;tgl()" onkeydown="if(event.key=='Enter')send()"><button class=ic onclick="attachMenu()">${IC.clip}</button><button class=ic onclick="attach('image')">${IC.cam}</button></div>
  <button class=sendb id=sb onclick=mainBtn()></button></div></div>`}
 function body(m){const c=m.text?`<span>${esc(m.text)}</span>`:'';
- return({text:c,image:(m.data?`<img class=mi2 src="${m.data}">`:'<div class=ph>🖼</div>')+c,video:`<div class=vt><i>▶</i><small>${IC.vid} ${esc(m.dur||'0:28')}</small></div>${c}`,call:`<div class=cc><span class=ci>${IC.miss}</span><div><b>Missed video call</b><small>${esc(m.text||'6 secs · 1 joined')}</small></div></div>`,
+ return({text:c,image:(m.data?`<img class=mi2 src="${m.data}">`:'<div class=ph>🖼</div>')+c,video:`<div class=vt${m.data?` style="background-image:url(${m.data});background-size:cover;background-position:center"`:''}><i>▶</i><small>${IC.vid} ${esc(m.dur||'0:28')}</small></div>${c}`,call:`<div class=cc><span class=ci>${IC.miss}</span><div><b>Missed video call</b><small>${esc(m.text||'6 secs · 1 joined')}</small></div></div>`,
  voice:`<div class=vo>▶<span class=wv></span><small>${esc(m.dur||'0:10')}</small></div>`,doc:`<div class=ph>📄<small>${esc(m.name||'Document')}</small></div>${c}`,
  location:`<div class=ph>📍<small>Location</small></div>${c}`})[m.type]||c}
 function msgH(g,m){const s=S.set,p=mem(g,m.mid),o=!!p.me;let c='';
  if(m.fwd)c+='<small class=fw>↪ Forwarded</small>';
- if(!o&&s.names)c+=`<b class=nm style="color:${COL[hc(p.name)]}">${esc(p.name)}${vb(p)}</b>`;
+ if(!o&&s.names&&!g.dm)c+=`<b class=nm style="color:${COL[hc(p.name)]}">${esc(p.name)}${vb(p)}</b>`;
  if(m.reply)c+=`<div class=rp><b>${esc(m.reply.name)}</b><span>${esc(m.reply.text)}</span></div>`;
  c+=body(m)+`<span class=mt>${m.edited?'edited ':''}${s.time?tm(m.ts):''}${o&&m.tick?TICK[m.tick]:''}</span>`;
  const fb=['image','video','doc'].includes(m.type)?`<button class=fwb onclick="fwdId('${m.id}')">↪</button>`:'';
- return `<div class="mr ${o?'o':'i'}">${!o&&s.pics?av(p.pic,p.name,'xs'):''}${o?fb:''}<div class=bb onclick="msgMenu('${m.id}')">${c}</div>${o?'':fb}</div>`}
+ return `<div class="mr ${o?'o':'i'}">${!o&&s.pics&&!g.dm?av(p.pic,p.name,'xs'):''}${o?fb:''}<div class=bb onclick="msgMenu('${m.id}')">${c}</div>${o?'':fb}</div>`}
 function fwdId(id){fwd(cur().msgs.find(x=>x.id==id))}
 function addMsg(g,m){m.id=uid();if(V.rep){const r=g.msgs.find(x=>x.id==V.rep);if(r)m.reply={name:mem(g,r.mid).name,text:lab(r).slice(0,80)}}g.msgs.push(m)}
-function send(){const g=cur(),t=V.draft.trim();if(!t)return toast('Type a message first.');const sd=sender(g);
- addMsg(g,{type:'text',text:t,mid:sd.id,ts:Date.now(),tick:sd.me?'double':null});V.draft='';V.rep=null;save();render();$('#inp').focus()}
+function send(){const g=cur(),t=V.draft.trim();if(!t)return toast('Type a message first.');
+ const done=sd=>{addMsg(g,{type:'text',text:t,mid:sd.id,ts:Date.now(),tick:sd.me?'double':null});V.draft='';V.rep=null;V.snd=sd.id;save();render();setTimeout(()=>{const i=$('#inp');i&&i.focus()},60)};
+ if(g.members.length<2)return done(me(g));
+ menu('Message kiski taraf se?',g.members.map(m=>[esc(m.me?'You':m.name),()=>done(m)]))}
 function mainBtn(){V.draft.trim()?send():attach('voice')}
 const attach=t=>msgForm(cur(),null,t);
 function emoji(){modal('<div class=eg>'+'😀😂😍😎😢😡👍🙏🔥🎉❤️💯😅🤔👏🙌😴🤝🥳😉😘🤣😇🤩😋'.match(/\p{Extended_Pictographic}\uFE0F?/gu).map(e=>`<button onclick="V.draft+='${e}';closeM();render()">${e}</button>`).join('')+'</div>')}
@@ -147,10 +189,11 @@ function msgForm(g,m,type){const nw=!m,t=m?m.type:type||'text';
   const o={mid:v.mid,ts,text,type:ty};
   if(ty=='text'&&!text)throw Error('Message text cannot be empty.');
   if(ty=='image'){if(v.file)o.data=await img(v.file,900,false);else if(m?.data)o.data=m.data;else throw Error('Please choose an image.')}
-  if(ty=='video'||ty=='doc'){o.name=v.file?v.file.name:m?.name;if(!o.name)throw Error('Choose a file for the placeholder.')}
+  if(ty=='video'||ty=='doc'){o.name=v.file?v.file.name:m?.name;if(!o.name)throw Error('Please choose a file.');
+   if(ty=='video'){if(v.file&&v.file.type.startsWith('video/')){const r=await vthumb(v.file);o.data=r.thumb;o.dur=r.dur}else if(v.file&&v.file.type.startsWith('image/'))o.data=await img(v.file,700,false);else if(m?.data)o.data=m.data}}
   if(ty=='voice'){if(!/^\d{1,2}:\d\d$/.test(v.dur))throw Error('Duration must look like 0:12.');o.dur=v.dur}
   if(ty=='location'&&!text)o.text='Shared location';
-  if(ty=='video')o.dur=/^\d{1,2}:\d\d$/.test(v.dur)?v.dur:'0:28';
+  if(ty=='video'&&!o.dur)o.dur=/^\d{1,2}:\d\d$/.test(v.dur)?v.dur:'0:28';
   if(ty=='call')o.text=text||'6 secs · 1 joined';
   o.tick=mem(g,v.mid).me?v.tick:null;
   if(m)Object.assign(m,o,{edited:1});else addMsg(g,o)})}
@@ -160,7 +203,7 @@ function msgMenu(id){const g=cur(),m=g.msgs.find(x=>x.id==id),o=mem(g,m.mid).me;
  ...(o?[['✓ Single grey tick',()=>tick(m,'single')],['✓✓ Double grey ticks',()=>tick(m,'double')],['✓✓ Double blue ticks',()=>tick(m,'blue')]]:[]),
  ['🗑 Delete',()=>ask('Delete this message?',()=>{g.msgs=g.msgs.filter(x=>x!=m);save();render()})]])}
 function fwd(m){menu('Forward to',S.groups.map(t=>[esc(t.name),()=>{t.msgs.push({...m,id:uid(),mid:me(t).id,ts:Date.now(),fwd:1,tick:'single',reply:null});save();toast('Forwarded');render()}]))}
-function chatMenu(){const g=cur();menu('Chat',[['New message',()=>attach()],['Search messages',()=>{V.sq=1;render()}],['📌 Pin / unpin chat',()=>{g.pin=!g.pin;save();toast(g.pin?'Pinned':'Unpinned')}],['⭐ Favourite / unfavourite',()=>{g.fav=!g.fav;save();toast(g.fav?'Added to Favourites':'Removed from Favourites')}],['🔒 Lock / unlock chat',()=>{g.locked=!g.locked;save();toast(g.locked?'Moved to Locked chats':'Unlocked');go('home')}],['Set unread badge (home list)',()=>form('Unread badge',[{k:'n',l:'Unread count',t:'number',v:g.unread||0}],v=>{g.unread=Math.max(0,+v.n||0)})],['Group info',()=>go('info')],['Export chat (latest) as PNG',()=>exportChat(0)],['Export complete conversation as PNG',()=>exportChat(1)],['Export group info as PNG',exportInfo],['Edit group',()=>editGroup(g.id)],
+function chatMenu(){const g=cur();menu('Chat',[['New message',()=>attach()],['Search messages',()=>{V.sq=1;render()}],['📌 Pin / unpin chat',()=>{g.pin=!g.pin;save();toast(g.pin?'Pinned':'Unpinned')}],['⭐ Favourite / unfavourite',()=>{g.fav=!g.fav;save();toast(g.fav?'Added to Favourites':'Removed from Favourites')}],['🔒 Lock / unlock chat',()=>{g.locked=!g.locked;save();toast(g.locked?'Moved to Locked chats':'Unlocked');go('home')}],['Set unread badge (home list)',()=>form('Unread badge',[{k:'n',l:'Unread count',t:'number',v:g.unread||0}],v=>{g.unread=Math.max(0,+v.n||0)})],[g.dm?'Contact info':'Group info',()=>go('info')],['Export chat (latest) as PNG',()=>exportChat(0)],['Export complete conversation as PNG',()=>exportChat(1)],['Export group info as PNG',exportInfo],['Edit group',()=>editGroup(g.id)],
  ['Clear chat',()=>ask('Delete ALL messages in this group?',()=>{g.msgs=[];save();render()})],['Delete group',()=>ask('Delete this group, its members and messages?',()=>{S.groups=S.groups.filter(x=>x!=g);save();go('home')})]])}
 
 /* ---------- groups & members ---------- */
@@ -169,8 +212,8 @@ function editGroup(id){const g=id&&G(id);form(g?'Edit group':'New group',[
  {k:'cd',l:'Creation date',t:'date',v:lcl(g?g.created:Date.now()).slice(0,10)},
  ...(g?[]:[{k:'mem',l:'Members (one fictional name per line; you are added as admin)',t:'area'}])],async v=>{
  const n=v.name.trim();if(!n)throw Error('Please enter a group name.');
- const pic=v.pic?await img(v.pic,256,true):g?.pic||'',created=new Date(v.cd+'T00:00').getTime()||Date.now(),desc=v.desc.trim();
- if(g)Object.assign(g,{name:n,desc,pic,created});
+ const pic=v.pic?await img(v.pic,512,true):g?.pic||'',created=new Date(v.cd+'T00:00').getTime()||Date.now(),desc=v.desc.trim();
+ if(g){Object.assign(g,{name:n,desc,pic,created});if(g.dm){const c=g.members.find(x=>!x.me);if(c){c.name=n;c.pic=pic}}}
  else S.groups.push({id:uid(),name:n,desc,pic,created,msgs:[],members:[mk({name:'You',me:1,admin:1,status:'online'}),...v.mem.split('\n').map(s=>s.trim()).filter(Boolean).map(s=>mk({name:s}))]})})}
 const STAT=[['online','Online'],['offline','Offline'],['lastseen','Last seen'],['typing','Typing…'],['recording','Recording audio…']],ZOOM=[[1,'Normal'],[1.5,'1.5×'],[2,'2×']];
 function memberForm(id){const g=cur(),m=id&&mem(g,id);form(m?'Edit member':'Add member',[
@@ -180,13 +223,21 @@ function memberForm(id){const g=cur(),m=id&&mem(g,id);form(m?'Edit member':'Add 
  {k:'status',l:'Status',t:'select',o:STAT,v:m?.status||'offline'},{k:'seen',l:'Last seen time',t:'datetime-local',v:lcl(m?.seen)},
  {k:'admin',t:'check',l:'Group admin',v:m?.admin},{k:'ver',t:'check',l:'Simulated verified badge (not real verification)',v:m?.verified}],async v=>{
  const name=v.name.trim();if(!name)throw Error('Please enter a member name.');
- let pic=m?.pic||'';if(v.rm)pic='';if(v.pic)pic=await img(v.pic,256,true,+v.zoom);
+ let pic=m?.pic||'';if(v.rm)pic='';if(v.pic)pic=await img(v.pic,512,true,+v.zoom);
  const o={name,phone:v.phone.trim()||mk({}).phone,bio:v.bio.trim(),pic,status:v.status,seen:new Date(v.seen).getTime()||Date.now(),admin:v.admin?1:0,verified:v.ver?1:0};
- if(m)Object.assign(m,o);else g.members.push(mk(o))})}
+ if(m){Object.assign(m,o);if(g.dm&&!m.me){g.name=m.name;g.pic=m.pic}}else g.members.push(mk(o))})}
 function photoForm(id){const m=mem(cur(),id);form('Change photo',[{k:'pic',l:'New photo (JPG, PNG, WEBP)',t:'file',pv:m.pic},{k:'zoom',l:'Crop zoom (centered)',t:'select',o:ZOOM,v:1},{k:'rm',t:'check',l:'Remove photo'}],async v=>{
- if(v.rm)m.pic='';else if(v.pic)m.pic=await img(v.pic,256,true,+v.zoom);else throw Error('Choose a photo or tick Remove photo.')})}
+ if(v.rm)m.pic='';else if(v.pic)m.pic=await img(v.pic,512,true,+v.zoom);else throw Error('Choose a photo or tick Remove photo.');const gg=cur();if(gg.dm&&!m.me)gg.pic=m.pic})}
 function rmMember(id){const g=cur(),m=mem(g,id);ask(`Remove ${esc(m.name)}? Their messages in this group are deleted too.`,()=>{g.members=g.members.filter(x=>x.id!=id);g.msgs=g.msgs.filter(x=>x.mid!=id);save();go('info')})}
-function infoV(){const g=cur(),ad=g.members.filter(m=>m.admin);
+function dmV(g){const m=g.members.find(x=>!x.me)||g.members[0],md=g.msgs.filter(x=>['image','video','doc'].includes(x.type)),im=md.filter(x=>x.data).slice(-4);
+ return `<header><button class=ic onclick="go('chat')">${IC.back}</button><h2></h2><button class=ic onclick="memberForm('${m.id}')">✎</button></header><div class=scr>
+ <div class=ctr>${av(m.pic,m.name,'xl')}<h2>${esc(m.name)}${vb(m)}</h2><p>${esc(m.phone)}</p><small>${stat(m)}</small>${m.verified?'<span class=simn>Simulated badge – not real verification</span>':''}</div>
+ <div class=acts><button onclick="go('chat');attach('call')"><span>${IC.vid}</span>Video</button><button onclick="go('chat');V.sq=1;render()"><span>${IC.search}</span>Search</button></div>
+ <div class=card onclick="go('chat')"><b>Media, links and docs</b> <small>${md.length}</small>${im.length?`<div class=mg>${im.map(x=>`<img src="${x.data}">`).join('')}</div>`:''}</div>
+ <div class=card><small>About</small><p>${esc(m.bio||'—')}</p><small>Phone (fictional)</small><p>${esc(m.phone)}</p><small>Status</small><p>${stat(m)}</p><small>Last seen</small><p>${dt(m.seen)} ${tm(m.seen)}</p></div>
+ <div class=card><button class=mi onclick="memberForm('${m.id}')">✎ Edit profile</button><button class=mi onclick="photoForm('${m.id}')">📷 Change photo</button><button class=mi onclick="exportProf('${m.id}')">Export profile as PNG</button>
+ <button class=mi onclick="ask('Delete ALL messages in this chat?',()=>{g.msgs=[];save();go('chat')})">Clear chat</button><button class=mi onclick="ask('Delete this chat?',()=>{S.groups=S.groups.filter(x=>x!=cur());save();go('home')})">🗑 Delete chat</button></div></div>`}
+function infoV(){const g=cur();if(g.dm)return dmV(g);const ad=g.members.filter(m=>m.admin);
  return `<header><button class=ic onclick="go('chat')">←</button><h2>Group info</h2><button class=ic onclick="editGroup('${g.id}')">✎</button></header><div class=scr>
  <div class=ctr>${av(g.pic,g.name,'lg')}<h2>${esc(g.name)}</h2><small>Group · ${g.members.length} members</small></div>
  <div class=card><small>Description</small><p>${esc(g.desc||'No description')}</p><small>Created</small><p>${dt(g.created)}</p><small>Admins</small><p>${ad.map(a=>esc(a.name)).join(', ')||'None'}</p></div>
@@ -201,9 +252,9 @@ function profV(){const g=cur(),m=mem(g,V.mid);if(!m.id)return infoV();
 
 /* ---------- project data ---------- */
 function expData(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'avim-fake-chat-studio',v:1,...S})],{type:'application/json'}));a.download='avim-fake-chat-project.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3)}
-function clrData(){ask('Delete ALL groups, members, messages and settings? This cannot be undone.',()=>{localStorage.removeItem(K);S={groups:[],set:{...DEF}};V.tab='chats';go('home');toast('Project data cleared.')})}
+function clrData(){ask('Delete ALL groups, members, messages and settings? This cannot be undone.',()=>{localStorage.removeItem(K);S={groups:[],stories:[],set:{...DEF}};V.tab='chats';go('home');toast('Project data cleared.')})}
 $('#imp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
- try{const d=JSON.parse(await f.text());if(!Array.isArray(d.groups))throw 0;ask('Replace the current project with the imported file?',()=>{S={groups:d.groups,set:{...DEF,...d.set}};save();go('home')})}catch(er){toast('Invalid project file.')}};
+ try{const d=JSON.parse(await f.text());if(!Array.isArray(d.groups))throw 0;ask('Replace the current project with the imported file?',()=>{S={groups:d.groups,stories:d.stories||[],set:{...DEF,...d.set}};save();go('home')})}catch(er){toast('Invalid project file.')}};
 
 /* ---------- PNG export (simulation label is ALWAYS drawn) ---------- */
 const ld=s=>new Promise(r=>{if(!s)return r(null);const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=s});
